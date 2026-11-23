@@ -45,6 +45,8 @@ function promoEligibleSubtotal(promo) {
 }
 
 // Returns { discount, subtotal, total } for the current cart + applied promo.
+const ORDER_REQUEST_LABEL = 'Send order request (no payment)';
+
 function explainCardPayment(form) {
   const info = form.querySelector('.payment-info');
   if (info) info.textContent = 'Use the card-payment button when available, or submit an order request for other payment options. Submitting a request does not charge your card.';
@@ -66,11 +68,12 @@ async function setupPickupPayment(form) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = submit.className;
+  button.classList.remove('order-request-button');
   button.textContent = 'Pay by card for pickup';
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
-  submit.after(button, status);
-  const update = () => { button.hidden = delivery.value !== 'pickup'; };
+  submit.before(button, status);
+  const update = () => { button.hidden = status.hidden = delivery.value !== 'pickup'; };
   delivery.addEventListener('change', update);
   update();
 
@@ -110,18 +113,24 @@ async function setupShippingPayment(form) {
   const delivery = form.querySelector('#pickup');
   const submit = form.querySelector('[type="submit"]');
   if (!delivery || !submit) return;
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  status.textContent = 'Checking online shipping payment availability…';
+  status.hidden = delivery.value !== 'shipping';
+  submit.before(status);
+  delivery.addEventListener('change', () => { status.hidden = delivery.value !== 'shipping'; });
+  const unavailable = 'Card payment for shipping is currently unavailable. Send an order request below and we’ll contact you with shipping costs and payment details. No payment is collected with the request.';
   try {
     const response = await fetch(endpoint);
-    if (!response.ok || !(await response.json()).available) return;
-  } catch { return; }
+    if (!response.ok || !(await response.json()).available) { status.textContent = unavailable; return; }
+  } catch { status.textContent = unavailable; return; }
   explainCardPayment(form);
   const button = document.createElement('button');
   button.type = 'button';
   button.className = submit.className;
+  button.classList.remove('order-request-button');
   button.textContent = 'Calculate shipping';
-  const status = document.createElement('p');
-  status.setAttribute('role', 'status');
-  submit.after(button, status);
+  status.before(button);
   const note = document.getElementById('shipping-note');
   if (note) note.textContent = 'Standard USPS shipping is available to the contiguous 48 states and Washington, DC. Calculate shipping below before paying. Oversized, heavier, and custom orders require a quote.';
   let quotedSignature = null;
@@ -823,6 +832,11 @@ function initializeEventListeners() {
   
   const checkoutForm = document.getElementById("checkout-form");
   if (checkoutForm) {
+    const requestButton = checkoutForm.querySelector('[type="submit"]');
+    if (requestButton) {
+      requestButton.textContent = ORDER_REQUEST_LABEL;
+      requestButton.classList.add('order-request-button');
+    }
     setupPickupPayment(checkoutForm);
     setupShippingPayment(checkoutForm);
     checkoutForm.addEventListener("submit", async (e) => {
@@ -847,7 +861,7 @@ function initializeEventListeners() {
         if (!limitCheck.ok) {
           appliedPromo = null;
           updateCartDisplay();
-          if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Submit Order'; }
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = ORDER_REQUEST_LABEL; }
           alert(limitCheck.reason +
                 '\n\nThe discount has been removed. Please review your new total and submit again.');
           return;
@@ -932,7 +946,7 @@ function initializeEventListeners() {
         console.error('Order submission error:', err);
         alert('Could not submit your order. Please check your connection and try again.');
       } finally {
-        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Submit Order'; }
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = ORDER_REQUEST_LABEL; }
       }
     });
   }

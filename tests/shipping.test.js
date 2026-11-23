@@ -90,6 +90,10 @@ test('shipping endpoint quotes without reserving and creates retry-safe Checkout
     assert.equal(calls.length, 0);
     process.env.STRIPE_SHIPPING_ENABLED = 'false';
     assert.equal(JSON.parse((await handler({ httpMethod: 'GET' })).body).available, false);
+    const diagnostic = await handler({ httpMethod: 'GET',
+      rawUrl: 'https://deploy-preview-2--jccreations.netlify.app/.netlify/functions/shipping-checkout' });
+    assert.match(JSON.parse(diagnostic.body).configurationIssues[0], /STRIPE_SHIPPING_ENABLED/);
+    assert.doesNotMatch(diagnostic.body, /sk_test_private|whsec_test|sb_secret_test/);
     assert.equal((await handler(event(input))).statusCode, 503);
   } finally { global.fetch = originalFetch; process.env = originalEnv; }
 });

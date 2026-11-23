@@ -3,10 +3,16 @@ const { stripeRequest } = require('../lib/stripe');
 const { parseItems, parseCustomer, customerParams, sessionParams } = require('../lib/shipping');
 
 exports.handler = async event => {
-  const configured = ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'STRIPE_SECRET_KEY',
-    'STRIPE_WEBHOOK_SECRET', 'STRIPE_CHECKOUT_ORIGIN'].every(key => process.env[key]?.trim());
-  const available = configured && process.env.STRIPE_SHIPPING_ENABLED === 'true';
-  if (event.httpMethod === 'GET') return json(200, { available });
+  const missing = ['SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'STRIPE_SECRET_KEY',
+    'STRIPE_WEBHOOK_SECRET', 'STRIPE_CHECKOUT_ORIGIN'].filter(key => !process.env[key]?.trim());
+  const available = missing.length === 0 && process.env.STRIPE_SHIPPING_ENABLED === 'true';
+  if (event.httpMethod === 'GET') {
+    const preview = event.rawUrl?.startsWith('https://deploy-preview-2--jccreations.netlify.app/');
+    if (!available && preview) return json(200, { available, configurationIssues: [
+      ...missing, ...(process.env.STRIPE_SHIPPING_ENABLED === 'true' ? [] : ['STRIPE_SHIPPING_ENABLED must be exactly true in the Deploy Previews context'])
+    ] });
+    return json(200, { available });
+  }
   if (event.httpMethod !== 'POST') return json(405, { error: 'Use POST' });
   if (!available) return json(503, { error: 'Online shipping checkout is currently unavailable. Please submit an order request.' });
   let input, items, customer;

@@ -1019,6 +1019,14 @@ header nav a:hover {
   background: #45a049;
 }
 
+.submit-order-btn.order-request-button {
+  background: #6c757d;
+}
+
+.submit-order-btn.order-request-button:hover {
+  background: #5a6268;
+}
+
 .cancel-btn {
   background: #6c757d;
   color: white;
