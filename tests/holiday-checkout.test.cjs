@@ -34,7 +34,7 @@ test('conditional headings and nine-name maximum', () => {
   const names = Array.from({ length: 9 }, (_, i) => 'Name ' + (i + 1));
   assert.equal(quote([family(names, 'family', 'Rivera')]).items[0].customization.heading, 'Rivera');
   assert.equal(quote([family(names, 'christmas')]).items[0].customization.heading, 'Merry Christmas');
-  assert.throws(() => quote([family(names, 'family')]), /Family last name/);
+  assert.throws(() => quote([family(names, 'family')]), /Family name or custom text/);
   assert.throws(() => quote([family([...names, 'Extra'], 'christmas')]), /1 and 9/);
   assert.throws(() => quote([item('snowflake-family-name-ornament', 1, { names: [...names, 'Extra'] })]), /1 and 9/);
 });
@@ -70,3 +70,4 @@ test('weight tiers count packaging once, include all units, and fail closed when
   assert.throws(() => shippingContact({ ...destination, address: { ...destination.address, postal_code: '96910' } }), /contiguous/);
   assert.throws(() => shippingContact({ ...destination, name: 'Test\nBuyer' }), /single line/);
 });
+

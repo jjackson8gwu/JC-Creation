@@ -60,7 +60,7 @@
     const result = { names: rows(value.names, 9, 'names', (name, i) => lineText(name, 'Name ' + (i + 1))) };
     if (product.type === 'scrabble') {
       result.headingStyle = allowed(value.headingStyle, ['family', 'christmas'], 'a heading');
-      result.heading = value.headingStyle === 'family' ? lineText(value.heading, 'Family last name') : 'Merry Christmas';
+      result.heading = value.headingStyle === 'family' ? lineText(value.heading, 'Family name or custom text') : 'Merry Christmas';
     }
     return result;
   }
@@ -71,7 +71,7 @@
       ...details.members.map(({ name, character }, i) => (i + 1) + '. ' + name + ' (' + character + ')'),
     ];
     if (details.names) return [
-      ...(details.heading ? [(details.headingStyle === 'family' ? 'Family last name: ' : 'Heading: ') + details.heading] : []),
+      ...(details.heading ? [(details.headingStyle === 'family' ? 'Family name or custom text: ' : 'Heading: ') + details.heading] : []),
       ...details.names.map((name, i) => 'Name ' + (i + 1) + ': ' + name),
     ];
     return ['Name: ' + details.name, ...(details.variant ? ['Style: ' + details.variant] : [])];
@@ -95,3 +95,4 @@
   }
   return Object.freeze({ catalog, characters, variants, normalize, quote, summarize });
 });
+

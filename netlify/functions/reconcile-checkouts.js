@@ -19,7 +19,7 @@ exports.handler = async event => {
     const report = [];
     // At most 20 holds per click; repeat if more remain. Each hold is checked independently.
     for (const [kind, table] of [['pickup', 'pickup_checkouts'], ['shipping', 'shipping_checkouts']]) {
-      const columns = `id,expires_at,stripe_session${kind === 'shipping' ? ',checkout_config' : ''}`;
+      const columns = 'id,expires_at,stripe_session,checkout_config';
       const holds = await database(`${table}?state=eq.held&expires_at=lt.${cutoff}&select=${columns}&order=expires_at.asc&limit=10`);
       for (const hold of holds) {
         try { report.push({ id: hold.id, kind, result: await reconcileHold(hold, kind) }); }
@@ -31,3 +31,4 @@ exports.handler = async event => {
     return json(502, { error: 'Could not finish the reservation check. Refresh inventory before retrying. Confirm the shipping SQL setup was applied.' });
   }
 };
+

@@ -9,3 +9,10 @@ This adds an independent cart for personalized Christmas ornaments and family si
 5. Once these checks are complete, enable `JCC_HOLIDAY_NC_TAX_READY=true` and `JCC_HOLIDAY_LIVE=true` only in production. Verify the regular checkout and the holiday category on the public domain. Do not merge this draft as a substitute for setup.
 
 Run local unit tests: `node --test tests/holiday-*.test.cjs`.
+
+
+## Regular storefront cutover
+
+Apply the additive `stripe_store_live.sql` after the original reservation migrations. In Netlify Production only, configure a restricted live `STRIPE_SECRET_KEY` (Accounts read; Checkout Sessions and Customers write), a distinct `STRIPE_WEBHOOK_SECRET` for `/.netlify/functions/stripe-webhook`, the verified live `STRIPE_STORE_LIVE_ACCOUNT` and `STRIPE_STORE_PICKUP_TAX_LOCATION`, then `STRIPE_STORE_TAX_READY=true` and `STRIPE_STORE_LIVE=true` after tax and both webhooks are verified. Keep existing preview credentials and return URLs untouched. The former test pickup allowlist does not restrict production: in-stock, fixed-price, non-custom inventory can use standard pickup; shipped carts still require the existing shipping eligibility and rates. Custom and quote-only orders retain the existing request path. Listed prices and quoted postage include applicable tax; do not add it again when fulfilling orders.
+
+The existing inventory reservation logic remains the source of truth. The new live finalizers check currency, gross amount, included tax, and duplicate delivery without changing the old sandbox finalizers. Checkout pauses do not stop webhook reconciliation. Do not use test cards on the live account.

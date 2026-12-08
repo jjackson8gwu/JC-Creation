@@ -24,7 +24,11 @@ exports.handler = async (event) => {
     const shipping = Boolean(session.metadata?.shipping_reservation_id);
     const id = shipping ? session.metadata.shipping_reservation_id : session.metadata?.reservation_id;
     if (!id) return json(200, { received: true });
-    const paid = notice.type === 'checkout.session.completed' && session.payment_status === 'paid';
+    if (/^rk_live_/.test(process.env.STRIPE_SECRET_KEY || '') && notice.livemode !== true) {
+      return json(400, { error: 'Unexpected Stripe event mode' });
+    }
+    const paid = ['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(notice.type) &&
+      session.payment_status === 'paid';
     const expired = notice.type === 'checkout.session.expired';
     if (paid || expired) {
       const result = await finalizeSession(session, shipping ? 'shipping' : 'pickup', notice.livemode);
@@ -35,3 +39,4 @@ exports.handler = async (event) => {
     return json(500, { error: 'Could not finalize checkout' });
   }
 };
+

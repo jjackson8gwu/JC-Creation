@@ -1,3 +1,4 @@
+const storeLive = require('./store-live');
 const states = {
   AL: 'Alabama', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut',
   DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', ID: 'Idaho', IL: 'Illinois',
@@ -60,6 +61,7 @@ function customerParams(hold) {
   const params = new URLSearchParams({ name: customer.name, email: customer.email, phone: customer.phone,
     'shipping[name]': customer.name, 'shipping[phone]': customer.phone,
     'metadata[shipping_reservation_id]': hold.id });
+  if (hold.checkout_config?.recipe === storeLive.recipe) params.set('tax[validate_location]', 'immediately');
   for (const [key, value] of Object.entries(customer.address)) {
     params.set(`address[${key}]`, value);
     params.set(`shipping[address][${key}]`, value);
@@ -90,6 +92,16 @@ function sessionParams(hold, customerId) {
     'custom_text[submit][message]': `Ship to: ${destination}. We’ll contact you when your order is ready to ship. To change the shipping address, return to the store before paying.`
   });
   for (const [key, value] of Object.entries(address)) params.set(`payment_intent_data[shipping][address][${key}]`, value);
+  if (hold.checkout_config.recipe === storeLive.recipe) {
+    storeLive.tag(params);
+    for (const key of Array.from(params.keys())) {
+      if (key.startsWith('shipping_options[')) params.delete(key);
+    }
+    hold.items.forEach((item, index) => storeLive.price(params, index, item));
+    storeLive.price(params, hold.items.length,
+      { name: 'Standard USPS shipping', quantity: 1, cents: hold.shipping_cents }, { shipping: true });
+    return params;
+  }
   hold.items.forEach((item, index) => {
     const prefix = `line_items[${index}]`;
     params.set(`${prefix}[quantity]`, item.quantity);
@@ -102,3 +114,4 @@ function sessionParams(hold, customerId) {
 }
 
 module.exports = { parseItems, parseCustomer, customerParams, sessionParams };
+

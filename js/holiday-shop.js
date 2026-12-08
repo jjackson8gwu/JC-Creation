@@ -122,9 +122,9 @@
       repeater(area, 300, true);
     } else {
       if (product.type === 'scrabble') {
-        const heading = field(area, 'Heading', 'headingStyle', [['family', 'Family last name'], ['christmas', 'Merry Christmas']]);
+        const heading = field(area, 'Heading', 'headingStyle', [['family', 'Family name or custom text'], ['christmas', 'Merry Christmas']]);
         const wrap = node('div');
-        const name = field(wrap, 'Family last name', 'heading');
+        const name = field(wrap, 'Family name or custom text', 'heading');
         area.append(wrap);
         const refresh = () => { wrap.hidden = heading.value !== 'family'; name.disabled = wrap.hidden; };
         heading.addEventListener('change', refresh); refresh();
@@ -302,3 +302,4 @@
   for (const product of Object.values(catalog)) $(product.sign ? 'family-signs' : 'ornaments').append(catalogCard(product));
   renderCart();
 })();
+
