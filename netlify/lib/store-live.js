@@ -1,5 +1,5 @@
 const origin = 'https://www.jccreations.xyz';
-const recipe = 'store-inclusive-v2';
+const recipe = 'store-exclusive-v2';
 const active = (env = process.env) => /^[sr]k_live_/.test(env.STRIPE_SECRET_KEY || '');
 function config(url, env = process.env) {
   try {
@@ -20,7 +20,7 @@ function price(params, index, item, { location, shipping } = {}) {
   params.set(pre + '[quantity]', item.quantity);
   params.set(field + '[currency]', 'usd');
   params.set(field + '[unit_amount]', item.cents);
-  params.set(field + '[tax_behavior]', 'inclusive');
+  params.set(field + '[tax_behavior]', 'exclusive');
   params.set(product + '[name]', item.name);
   if (location) {
     params.set(product + '[tax_details][tax_code]', code);
@@ -32,10 +32,11 @@ function tag(params) {
   params.set('adaptive_pricing[enabled]', 'false');
 }
 function checkSession(session, expected, shipping) {
-  if (session.livemode !== true || session.currency !== 'usd' ||
+  const tax = session.total_details?.amount_tax ?? (session.automatic_tax?.status === 'complete' ? null : 0);
+  if (!Number.isSafeInteger(tax) || tax < 0 || session.livemode !== true || session.currency !== 'usd' ||
     session.automatic_tax?.enabled !== true ||
     (shipping && session.automatic_tax.status !== 'complete') ||
-    session.amount_total !== expected || session.amount_subtotal !== expected) {
+    session.amount_total !== expected + tax || session.amount_subtotal !== expected) {
     throw new Error('Unexpected live Stripe checkout amount or tax configuration');
   }
 }

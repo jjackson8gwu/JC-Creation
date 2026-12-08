@@ -46,7 +46,7 @@ function liveSessionParams(order, id, { origin, pickupLocation }, customer) {
     const product = price + '[product_data]';
     params.set(line + '[quantity]', quantity);
     params.set(price + '[currency]', 'usd');
-    params.set(price + '[tax_behavior]', 'inclusive');
+    params.set(price + '[tax_behavior]', 'exclusive');
     params.set(price + '[unit_amount]', cents);
     params.set(product + '[name]', name);
     if (location) {
@@ -89,16 +89,18 @@ async function createLiveSession(order, id, config, request = stripeRequest) {
       if (value) params.set('shipping[address][' + field + ']', value);
     }
     const saved = await request('customers', { ...opts, method: 'POST', params,
-      idempotencyKey: 'holiday-live-v1:customer:' + id });
+      idempotencyKey: 'holiday-live-v2:customer:' + id });
     if (saved.livemode !== true || !/^cus_[a-zA-Z0-9]+$/.test(saved.id || '')) throw new Error('Unexpected Stripe customer mode');
     customer = saved.id;
   }
   const session = await request('checkout/sessions', { ...opts, method: 'POST',
-    params: liveSessionParams(order, id, config, customer), idempotencyKey: 'holiday-live-v1:session:' + id });
-  const gross = order.subtotal + order.delivery.shippingCents;
-  if (session.automatic_tax?.enabled !== true || session.currency !== 'usd' ||
-      session.amount_total !== gross || session.amount_subtotal !== gross ||
+    params: liveSessionParams(order, id, config, customer), idempotencyKey: 'holiday-live-v2:session:' + id });
+  const beforeTax = order.subtotal + order.delivery.shippingCents;
+  const tax = session.total_details?.amount_tax ?? (session.automatic_tax?.status === 'complete' ? null : 0);
+  if (!Number.isSafeInteger(tax) || tax < 0 || session.automatic_tax?.enabled !== true || session.currency !== 'usd' ||
+      session.amount_total !== beforeTax + tax || session.amount_subtotal !== beforeTax ||
       (customer && session.automatic_tax.status !== 'complete')) throw new Error('Unexpected Stripe tax or amount');
   return session;
 }
 module.exports = { liveEnvironment, webhookSecret, liveConfig, liveSessionParams, createLiveSession };
+

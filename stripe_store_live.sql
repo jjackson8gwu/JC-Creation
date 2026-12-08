@@ -7,7 +7,7 @@ create or replace function public.reserve_live_pickup_checkout(request_id uuid, 
 returns jsonb language plpgsql set search_path = '' as $$
 declare existing jsonb; result jsonb;
 begin
-  if live_config->>'recipe' is distinct from 'store-inclusive-v2'
+  if live_config->>'recipe' is distinct from 'store-exclusive-v2'
     or live_config->>'livemode' is distinct from 'true'
     or coalesce(live_config->>'stripe_account_id', '') !~ '^acct_[A-Za-z0-9]+$'
     or coalesce(live_config->>'pickup_tax_location', '') !~ '^taxloc_[A-Za-z0-9]+$' then
@@ -30,7 +30,7 @@ returns jsonb language plpgsql set search_path = '' as $$
 begin
   update public.pickup_checkouts set stripe_session = session_id
     where id = request_id and state = 'held'
-      and checkout_config->>'recipe' = 'store-inclusive-v2'
+      and checkout_config->>'recipe' = 'store-exclusive-v2'
       and session_id ~ '^cs_live_[A-Za-z0-9]+$'
       and (stripe_session is null or stripe_session = session_id);
   return jsonb_build_object('ok', found);
@@ -46,7 +46,7 @@ declare
   expected bigint;
 begin
   select * into hold from public.pickup_checkouts where id = request_id for update;
-  if not found or hold.checkout_config->>'recipe' is distinct from 'store-inclusive-v2'
+  if not found or hold.checkout_config->>'recipe' is distinct from 'store-exclusive-v2'
     or coalesce(session_id, '') !~ '^cs_live_[A-Za-z0-9]+$' or (hold.stripe_session is not null and hold.stripe_session <> $2) then
     return jsonb_build_object('ok', false);
   end if;
@@ -56,15 +56,15 @@ begin
   if is_paid then
     select sum(quantity * cents::bigint) into expected
     from jsonb_to_recordset(hold.items) as x(quantity integer, cents integer);
-    if subtotal is distinct from expected or total is distinct from expected or currency is distinct from 'usd'
-      or tax is null or tax < 0 or tax > total then
+    if subtotal is distinct from expected or tax is null or tax < 0
+      or total is distinct from expected + tax or currency is distinct from 'usd' then
       return jsonb_build_object('ok', false);
     end if;
     insert into public.orders (customer_name, customer_contact, source, item_name, item_id,
       quantity, unit_price, pack_status, pay_status, notes, tax_amount, checkout_reference, tax_included)
     select buyer_name, buyer_email, 'online', name, id, quantity, cents / 100.0, 'Pending', 'Paid',
       'Local pickup · Stripe ' || $2,
-      case when row_number() over(order by id) = 1 then tax / 100.0 else 0 end, $2, true
+      case when row_number() over(order by id) = 1 then tax / 100.0 else 0 end, $2, false
     from jsonb_to_recordset(hold.items) as x(id text, name text, quantity integer, cents integer);
   else
     for item in select * from jsonb_to_recordset(hold.items) as x(id text, quantity integer) order by id
@@ -86,7 +86,7 @@ create or replace function public.finish_live_shipping_checkout(
 declare hold public.shipping_checkouts%rowtype; expected bigint; item record; delivery text;
 begin
   select * into hold from public.shipping_checkouts where id = request_id for update;
-  if not found or hold.checkout_config->>'recipe' is distinct from 'store-inclusive-v2'
+  if not found or hold.checkout_config->>'recipe' is distinct from 'store-exclusive-v2'
     or coalesce(session_id, '') !~ '^cs_live_[A-Za-z0-9]+$' or (hold.stripe_session is not null and hold.stripe_session <> session_id) then
     return jsonb_build_object('ok', false);
   end if;
@@ -96,8 +96,8 @@ begin
   if is_paid then
     select sum(quantity * cents::bigint) into expected
       from jsonb_to_recordset(hold.items) as x(quantity integer, cents integer);
-    if subtotal is distinct from expected + hold.shipping_cents or total is distinct from expected + hold.shipping_cents
-      or tax is null or tax < 0 or tax > total
+    if subtotal is distinct from expected + hold.shipping_cents or tax is null or tax < 0
+      or total is distinct from expected + hold.shipping_cents + tax
       or currency is distinct from 'usd' then return jsonb_build_object('ok', false); end if;
     delivery := concat_ws(', ', hold.customer->>'name', hold.customer->'address'->>'line1',
       nullif(hold.customer->'address'->>'line2', ''), hold.customer->'address'->>'city',
@@ -108,7 +108,7 @@ begin
       'online', name, id, quantity, cents / 100.0, 'Pending', 'Paid',
       'USPS shipping · Ship to: ' || delivery || ' · Stripe ' || session_id,
       case when row_number() over(order by id) = 1 then hold.shipping_cents / 100.0 else 0 end,
-      case when row_number() over(order by id) = 1 then tax / 100.0 else 0 end, session_id, true
+      case when row_number() over(order by id) = 1 then tax / 100.0 else 0 end, session_id, false
     from jsonb_to_recordset(hold.items) as x(id text, name text, quantity integer, cents integer);
   else
     for item in select * from jsonb_to_recordset(hold.items) as x(id text, quantity integer) order by id loop

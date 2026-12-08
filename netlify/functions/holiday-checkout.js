@@ -54,6 +54,7 @@ exports.handler = async event => {
       delivery.contact = shippingContact(body.shippingContact);
     }
     reservation.delivery = delivery;
+    reservation.tax_behavior = 'exclusive';
   } catch (error) {
     return json(400, { error: error instanceof SyntaxError ? 'Invalid cart.' : error.message });
   }
@@ -71,8 +72,10 @@ exports.handler = async event => {
     if (!linked.ok) throw new Error('Session not linked');
     return json(200, { url: link.href, subtotal: reservation.subtotal,
       shippingCents: reservation.delivery.shippingCents,
-      total: reservation.subtotal + reservation.delivery.shippingCents });
+      beforeTax: reservation.subtotal + reservation.delivery.shippingCents,
+      taxCents: session.total_details?.amount_tax ?? null, total: session.amount_total });
   } catch {
     return json(502, { error: 'Card checkout could not start. Retry without changing your cart.' });
   }
 };
+

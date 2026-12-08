@@ -40,7 +40,7 @@
         const block = append(output, 'details', '');
         append(block, 'summary', (order.buyer_name || 'Customer') + ' · $' + (order.paid_cents / 100).toFixed(2) + ' · ' + order.id);
         append(block, 'p', (order.buyer_email || '') + ' · ' + order.paid_at);
-        append(block, 'p', order.tax_review ? 'Sales tax needs review' : 'Included sales tax: $' + (order.tax_cents / 100).toFixed(2));
+        append(block, 'p', order.tax_review ? 'Sales tax needs review' : (order.checkout_snapshot.tax_behavior === 'exclusive' ? 'Sales tax: $' : 'Included sales tax: $') + (order.tax_cents / 100).toFixed(2));
         const delivery = order.checkout_snapshot.delivery;
         if (delivery?.method === 'shipping') {
           const { contact, packedOz, shippingCents } = delivery;
@@ -54,7 +54,7 @@
         }
       }
     } catch {
-      status.textContent = 'Could not read test orders. Check your login and owner access.';
+      status.textContent = 'Could not read holiday orders. Check your login and owner access.';
     } finally {
       $('test-password').value = '';
       $('test-login-button').disabled = false;

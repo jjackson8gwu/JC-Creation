@@ -24,7 +24,7 @@ test('live handler stays off on preview, wrong merchant/database, test credentia
 test('pickup is tied to the confirmed Stripe location; shipping uses the saved delivery address', () => {
   const p = liveSessionParams(pickup,id,config);
   assert.equal(p.get('line_items[0][price_data][product_data][tax_details][performance_location]'),'taxloc_fixture');
-  assert.equal(p.get('line_items[0][price_data][tax_behavior]'),'inclusive');
+  assert.equal(p.get('line_items[0][price_data][tax_behavior]'),'exclusive');
   assert.equal(p.get('automatic_tax[enabled]'),'true');
   assert.equal(p.get('allowed_payment_method_types[0]'),'card');
   assert.equal(p.get('customer'),null);
@@ -36,9 +36,9 @@ test('pickup is tied to the confirmed Stripe location; shipping uses the saved d
   assert.equal(s.has('shipping_address_collection[allowed_countries][0]'),false);
   assert.equal(s.get('line_items[0][price_data][product_data][tax_details][performance_location]'),null);
   assert.equal(s.get('line_items[1][price_data][product_data][tax_code]'),'txcd_92010001');
-  assert.equal(s.get('line_items[1][price_data][tax_behavior]'),'inclusive');
+  assert.equal(s.get('line_items[1][price_data][tax_behavior]'),'exclusive');
 });
-test('live session rejects another Stripe account, exclusive totals, and unresolved shipping tax', async () => {
+test('live session rejects another Stripe account, inconsistent totals, and unresolved shipping tax', async () => {
   for (const status of ['complete','requires_location_inputs']) {
     const requests = [];
     const stripe = async (path, opts) => {
@@ -46,12 +46,12 @@ test('live session rejects another Stripe account, exclusive totals, and unresol
       if (path === 'account') return {id:base.JCC_HOLIDAY_STRIPE_ACCOUNT};
       if (path === 'customers') {
         assert.equal(opts.params.get('shipping[address][postal_code]'),'28202');
-        assert.equal(opts.idempotencyKey,'holiday-live-v1:customer:'+id);
+        assert.equal(opts.idempotencyKey,'holiday-live-v2:customer:'+id);
         return {id:'cus_fixture', livemode:true};
       }
       assert.equal(opts.params.get('customer'),'cus_fixture');
-      assert.equal(opts.idempotencyKey,'holiday-live-v1:session:'+id);
-      return { amount_total:1500, amount_subtotal:1500, currency:'usd', automatic_tax:{ enabled:true,status } };
+      assert.equal(opts.idempotencyKey,'holiday-live-v2:session:'+id);
+      return { amount_total:1598, amount_subtotal:1500, total_details:{amount_tax:98}, currency:'usd', automatic_tax:{ enabled:true,status } };
     };
     if (status === 'complete') await createLiveSession(shipping,id,config,stripe);
     else await assert.rejects(createLiveSession(shipping,id,config,stripe),/tax or amount/);
@@ -61,7 +61,7 @@ test('live session rejects another Stripe account, exclusive totals, and unresol
   await assert.rejects(createLiveSession(pickup,id,config,async (p) => p === 'account'
     ? {id:base.JCC_HOLIDAY_STRIPE_ACCOUNT} : {automatic_tax:{enabled:true},amount_subtotal:500,amount_total:535,currency:'usd'}),/tax or amount/);
 });
-test('dedicated webhook signs raw event, saves inclusive tax, and keeps receiving after storefront pause', async () => {
+test('dedicated webhook signs raw event, saves separately added tax, and keeps receiving after storefront pause', async () => {
   const { createHmac } = require('node:crypto');
   const { handler } = require('../netlify/functions/holiday-live-webhook');
   const savedEnv = process.env, savedFetch = global.fetch, writes = [];
@@ -73,8 +73,8 @@ test('dedicated webhook signs raw event, saves inclusive tax, and keeps receivin
       return {ok:true,json:async()=>({ok:true})};
     };
     const session = { id:'cs_live_fixture', livemode:true, status:'complete', payment_status:'paid', client_reference_id:id,
-      metadata:{holiday_live_id:id}, currency:'usd', amount_subtotal:500, amount_total:500,
-      total_details:{amount_tax:32}, automatic_tax:{enabled:true,status:'complete'} };
+      metadata:{holiday_live_id:id}, currency:'usd', amount_subtotal:500, amount_total:534,
+      total_details:{amount_tax:34}, automatic_tax:{enabled:true,status:'complete'} };
     function signed(value) {
       const body = JSON.stringify(value), t = Math.floor(Date.now()/1000);
       const v1 = createHmac('sha256',base.JCC_HOLIDAY_WEBHOOK_SECRET).update(t+'.').update(body).digest('hex');
@@ -87,8 +87,8 @@ test('dedicated webhook signs raw event, saves inclusive tax, and keeps receivin
     assert.equal((await handler(signed({...evt,data:{object:{...session,metadata:{reservation_id:id}}}}))).statusCode,200);
     assert.equal(writes.length,0);
     assert.equal((await handler(req)).statusCode,200);
-    assert.equal(writes[0].paid_total,500);
-    assert.equal(writes[0].included_tax,32);
+    assert.equal(writes[0].paid_total,534);
+    assert.equal(writes[0].included_tax,34);
     assert.equal(writes[0].tax_complete,true);
   } finally { process.env = savedEnv; global.fetch = savedFetch; }
 });
@@ -108,3 +108,4 @@ test('production checkout stays unavailable without the same-site product-photo 
     assert.equal((await state()).available,false);
   } finally { process.env=saved; }
 });
+

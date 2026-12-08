@@ -78,8 +78,15 @@ begin
           or delivery->>'shippingCents' is distinct from '0' then
       return jsonb_build_object('ok', false);
     end if;
-    if subtotal is distinct from r.subtotal_cents + shipping_cents
-       or paid_total is distinct from r.subtotal_cents + shipping_cents then
+    if subtotal is distinct from r.subtotal_cents + shipping_cents then
+      return jsonb_build_object('ok', false);
+    end if;
+    if r.checkout_snapshot->>'tax_behavior' = 'exclusive' then
+      if included_tax is null or included_tax < 0 or tax_complete is distinct from true
+         or paid_total is distinct from subtotal::bigint + included_tax then
+        return jsonb_build_object('ok', false);
+      end if;
+    elsif paid_total is distinct from subtotal then
       return jsonb_build_object('ok', false);
     end if;
     needs_tax_review := tax_complete is distinct from true or included_tax is null

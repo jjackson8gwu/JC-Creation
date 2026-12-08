@@ -158,7 +158,7 @@
     $('pickup-details').hidden = shipping;
     const deliveryTotal = $('holiday-delivery-total');
     deliveryTotal.hidden = !shippingReady;
-    if (shippingReady) deliveryTotal.textContent = 'Total with USPS shipping: ' + money(result.subtotal + deliveryQuote.shippingCents);
+    if (shippingReady) deliveryTotal.textContent = 'Items + USPS shipping, before tax: ' + money(result.subtotal + deliveryQuote.shippingCents);
     $('holiday-shipping-quote').disabled = !available || !shippingAvailable || !result.items.length || busy || shippingBusy;
     $('pay').disabled = busy || returnedFromStripe || !available || !result.items.length || shipping && !shippingReady;
   }

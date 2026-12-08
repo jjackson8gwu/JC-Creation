@@ -35,7 +35,7 @@ async function reconcileHold(hold, kind) {
   } else if (!hold.stripe_session && !/^[sr]k_test_/.test(process.env.STRIPE_SECRET_KEY.trim())) {
     // Older pickup records did not store the account/mode. Never infer absence using live keys.
     if (!hold.checkout_config || hold.checkout_config.livemode !== true ||
-        hold.checkout_config.recipe !== 'store-inclusive-v2') {
+        hold.checkout_config.recipe !== 'store-exclusive-v2') {
       throw new Error('Unlinked legacy pickup reservations require manual review outside test mode');
     }
     const account = await stripeRequest('account');
