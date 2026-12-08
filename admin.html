@@ -1918,7 +1918,7 @@ function clearOrderFilters() {
 }
 
 function orderRowTotal(order) {
-  return order.quantity * order.unit_price + Number(order.shipping_amount || 0) + Number(order.tax_amount || 0);
+  return order.quantity * order.unit_price + Number(order.shipping_amount || 0) + (order.tax_included === true ? 0 : Number(order.tax_amount || 0));
 }
 
 function renderOrders() {
@@ -1966,7 +1966,7 @@ function renderOrders() {
           <td style="text-align:center">${o.quantity}</td>
           <td>$${(o.unit_price || 0).toFixed(2)}</td>
           <td style="font-weight:bold">$${lineTotal}</td>
-          <td style="white-space:nowrap;font-size:0.85rem">Shipping $${Number(o.shipping_amount || 0).toFixed(2)}<br>Tax $${Number(o.tax_amount || 0).toFixed(2)}</td>
+          <td style="white-space:nowrap;font-size:0.85rem">Shipping $${Number(o.shipping_amount || 0).toFixed(2)}<br>${o.tax_included === true ? 'Included tax' : 'Tax'} $${Number(o.tax_amount || 0).toFixed(2)}</td>
           <td>
             <button class="pack-badge pack-${o.pack_status}"
               onclick="cycleOrderStatus('${o.id}','pack_status','${o.pack_status}','${packNext[o.pack_status]}')">

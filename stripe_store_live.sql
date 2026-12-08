@@ -1,6 +1,7 @@
 begin;
 -- The sandbox holds and old webhook functions stay in place across the production cutover.
 alter table public.pickup_checkouts add column if not exists checkout_config jsonb;
+alter table public.orders add column if not exists tax_included boolean not null default false;
 
 create or replace function public.reserve_live_pickup_checkout(request_id uuid, requested jsonb, live_config jsonb)
 returns jsonb language plpgsql set search_path = '' as $$
@@ -60,10 +61,10 @@ begin
       return jsonb_build_object('ok', false);
     end if;
     insert into public.orders (customer_name, customer_contact, source, item_name, item_id,
-      quantity, unit_price, pack_status, pay_status, notes, tax_amount, checkout_reference)
+      quantity, unit_price, pack_status, pay_status, notes, tax_amount, checkout_reference, tax_included)
     select buyer_name, buyer_email, 'online', name, id, quantity, cents / 100.0, 'Pending', 'Paid',
       'Local pickup · Stripe ' || $2,
-      case when row_number() over(order by id) = 1 then tax / 100.0 else 0 end, $2
+      case when row_number() over(order by id) = 1 then tax / 100.0 else 0 end, $2, true
     from jsonb_to_recordset(hold.items) as x(id text, name text, quantity integer, cents integer);
   else
     for item in select * from jsonb_to_recordset(hold.items) as x(id text, quantity integer) order by id
@@ -102,12 +103,12 @@ begin
       nullif(hold.customer->'address'->>'line2', ''), hold.customer->'address'->>'city',
       hold.customer->'address'->>'state', hold.customer->'address'->>'postal_code', 'US');
     insert into public.orders(customer_name, customer_contact, source, item_name, item_id,
-      quantity, unit_price, pack_status, pay_status, notes, shipping_amount, tax_amount, checkout_reference)
+      quantity, unit_price, pack_status, pay_status, notes, shipping_amount, tax_amount, checkout_reference, tax_included)
     select hold.customer->>'name', concat_ws(' · ', hold.customer->>'email', hold.customer->>'phone'),
       'online', name, id, quantity, cents / 100.0, 'Pending', 'Paid',
       'USPS shipping · Ship to: ' || delivery || ' · Stripe ' || session_id,
       case when row_number() over(order by id) = 1 then hold.shipping_cents / 100.0 else 0 end,
-      case when row_number() over(order by id) = 1 then tax / 100.0 else 0 end, session_id
+      case when row_number() over(order by id) = 1 then tax / 100.0 else 0 end, session_id, true
     from jsonb_to_recordset(hold.items) as x(id text, name text, quantity integer, cents integer);
   else
     for item in select * from jsonb_to_recordset(hold.items) as x(id text, quantity integer) order by id loop
