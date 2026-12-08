@@ -140,7 +140,10 @@
     let result;
     try { result = cart.length ? quote(cart) : { items: [], subtotal: 0, ornaments: 0 }; }
     catch { result = { items: [], subtotal: 0, ornaments: 0 }; }
-    $('cart-count').textContent = result.items.reduce((n, item) => n + item.quantity, 0);
+    const itemCount = result.items.reduce((n, item) => n + item.quantity, 0);
+    for (const id of ['cart-count', 'holiday-menu-cart-count']) {
+      if ($(id)) $(id).textContent = itemCount;
+    }
     $('cart-total').textContent = money(result.subtotal);
     $('cart-message').textContent = !result.items.length ? 'Your holiday cart is empty.' : result.bulk
       ? 'Bulk price applied: $2 each on all ornaments.'
