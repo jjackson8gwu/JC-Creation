@@ -48,12 +48,12 @@
     renderCart();
   }
   function catalogCard(product) {
-    const article = node('article', '', 'product-card');
+    const article = node('article', '', 'product holiday-product');
     const image = node('div', 'Photo pending', 'product-image photo-pending');
     image.dataset.holidayPhoto = product.id;
     article.append(image);
-    article.append(node('h3', product.name), node('p', money(product.cents)),
-      button('Personalize', () => openProduct(product)));
+    article.append(node('h3', product.name), node('p', money(product.cents), 'price'),
+      button('Personalize', () => openProduct(product), 'add-to-cart-btn'));
     return article;
   }
   function field(parent, labelText, name, choices, max = 64) {

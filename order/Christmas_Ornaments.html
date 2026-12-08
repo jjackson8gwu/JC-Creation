@@ -5,23 +5,61 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>Christmas Ornaments | J&amp;C Creations</title>
+  <link rel="icon" type="image/png" href="/images/favicon.png">
+  <link rel="stylesheet" href="/resources/styles.css">
   <link rel="stylesheet" href="/order/christmas-ornaments.css">
+  <script defer src="/js/holiday-nav.js"></script>
   <script defer src="/js/holiday-catalog.js"></script>
   <script defer src="/js/holiday-shop.js"></script>
 </head>
-<body>
-<header><a href="/">J&amp;C Creations</a><nav aria-label="Holiday store"><a href="#designs">Ornaments</a><a href="#signs">Family signs</a><a href="#basket">Holiday cart <span id="cart-count">0</span></a></nav></header>
-<main>
+<body class="holiday-page">
+<header>
+  <div id="logo"><a href="/"><img src="/images/JCCreationsLogo.png" alt="J&amp;C Creations home" class="header-logo"></a></div>
+  <div class="header-flex">
+    <button type="button" class="hamburger" id="holiday-menu-toggle" aria-label="Store menu" aria-controls="holiday-store-menu" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+    <a id="cart-icon" class="holiday-cart-link" href="#basket">🛒 Holiday Cart (<span id="cart-count">0</span>)</a>
+  </div>
+</header>
+<div class="menu-overlay" id="holiday-menu-overlay"></div>
+<aside class="mobile-menu" id="holiday-store-menu" aria-label="Store menu" inert>
+  <button type="button" class="holiday-menu-close" id="holiday-menu-close">Close menu</button>
+  <nav aria-label="Shop categories">
+    <a href="/">🏠 Home</a>
+    <a href="/order/">Shop all</a>
+    <a href="/order/1_dollar_minis.html">$1 Minis</a>
+    <a href="/order/2_dollar_minis.html">$2 Minis</a>
+    <a href="/order/3_dollar_minis.html">$3 Minis</a>
+    <a href="/order/4_dollar_minis.html">$4 Minis</a>
+    <a href="/order/Pen_Holders.html">Pen Holders</a>
+    <a href="/order/Fan_Art.html">Fan Art</a>
+    <a href="/order/Custom_Designs.html">Custom Designs</a>
+    <a href="/order/Dragons_and_Animals.html">Dragons &amp; Animals</a>
+    <a href="/order/Fidgets.html">Fidgets</a>
+    <a href="/order/Pokeballs.html">Pokeballs</a>
+    <a href="/order/Clickers.html">Clickers</a>
+    <a href="/order/Keychains.html">Keychains</a>
+    <a href="/order/Mystery_Bag.html">Mystery Bag</a>
+    <a href="/order/Seasonal.html">Seasonal</a>
+    <a href="#holiday-top" aria-current="page">Christmas Ornaments</a>
+    <a href="/colors/">🎨 Colors</a>
+    <a href="#basket">🛒 Holiday Cart</a>
+  </nav>
+</aside>
+<main id="holiday-top">
   <div class="intro">
-    <p class="kicker">J&amp;C CREATIONS · MADE TO ORDER</p>
     <h1>Christmas Ornaments</h1>
     <p>Pick a design, tell us what to print, and make it yours.</p>
     <p class="offer"><strong>$5 each</strong> or <strong>$2 each when you mix and match 20 or more.</strong></p>
     <p class="help">Shipping is shown separately. Applicable sales tax is added at checkout.</p>
     <p class="preview" id="holiday-mode">Card checkout is currently unavailable</p>
   </div>
-  <section aria-labelledby="designs"><h2 id="designs">Choose an ornament</h2><div class="grid" id="ornaments"></div></section>
-  <section aria-labelledby="signs"><h2 id="signs">Family Name Signs</h2><p>$15 per sign. Family signs don’t count toward the ornament discount.</p><div class="grid" id="family-signs"></div></section>
+  <nav class="holiday-section-links" aria-label="On this page">
+    <a href="#designs">Ornaments</a><a href="#signs">Family Name Signs</a>
+  </nav>
+  <section aria-labelledby="designs"><h2 id="designs">Choose an ornament</h2><div class="products" id="ornaments"></div></section>
+  <section aria-labelledby="signs"><h2 id="signs">Family Name Signs</h2><p>$15 per sign. Family signs don’t count toward the ornament discount.</p><div class="products holiday-sign-grid" id="family-signs"></div></section>
   <section class="basket" id="basket" aria-labelledby="basket-title">
     <h2 id="basket-title">Holiday cart</h2>
     <p id="cart-message"></p>
@@ -49,7 +87,7 @@
       </form>
     </fieldset>
     <p id="holiday-delivery-total" class="total" hidden></p>
-    <button id="pay" type="button" disabled>Continue to secure checkout</button>
+    <button id="pay" class="checkout-btn" type="button" disabled>Continue to secure checkout</button>
     <p id="checkout-status" role="status" aria-live="polite"></p>
   </section>
 </main>
