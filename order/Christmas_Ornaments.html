@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Christmas Ornaments | J&amp;C Creations</title>
+  <link rel="stylesheet" href="/order/christmas-ornaments.css">
+  <script defer src="/js/holiday-catalog.js"></script>
+  <script defer src="/js/holiday-shop.js"></script>
+</head>
+<body>
+<header><a href="/">J&amp;C Creations</a><nav aria-label="Holiday store"><a href="#designs">Ornaments</a><a href="#signs">Family signs</a><a href="#basket">Holiday cart <span id="cart-count">0</span></a></nav></header>
+<main>
+  <div class="intro">
+    <p class="kicker">J&amp;C CREATIONS · MADE TO ORDER</p>
+    <h1>Christmas Ornaments</h1>
+    <p>Pick a design, tell us what to print, and make it yours.</p>
+    <p class="offer"><strong>$5 each</strong> or <strong>$2 each when you mix and match 20 or more.</strong></p>
+    <p class="help">Shipping is shown separately. Applicable sales tax is added at checkout.</p>
+    <p class="preview" id="holiday-mode">Card checkout is currently unavailable</p>
+  </div>
+  <section aria-labelledby="designs"><h2 id="designs">Choose an ornament</h2><div class="grid" id="ornaments"></div></section>
+  <section aria-labelledby="signs"><h2 id="signs">Family Name Signs</h2><p>$15 per sign. Family signs don’t count toward the ornament discount.</p><div class="grid" id="family-signs"></div></section>
+  <section class="basket" id="basket" aria-labelledby="basket-title">
+    <h2 id="basket-title">Holiday cart</h2>
+    <p id="cart-message"></p>
+    <ul id="cart-lines"></ul>
+    <p class="total">Items total: <strong id="cart-total">$0.00</strong></p>
+    <fieldset class="holiday-delivery">
+      <legend>How would you like to get your order?</legend>
+      <label class="delivery-choice"><input type="radio" name="holiday-delivery" value="pickup" checked> Free local pickup</label>
+      <label class="delivery-choice"><input type="radio" name="holiday-delivery" value="shipping" disabled> Ship my order</label>
+      <p id="ship-availability" class="help">Shipping is currently unavailable.</p>
+      <p id="pickup-details" class="help">We’ll contact you when your order is ready to arrange pickup.</p>
+      <form id="holiday-shipping-form" hidden>
+        <p class="help">Standard USPS shipping to the contiguous U.S. and Washington, DC. Larger orders may need a quote.</p>
+        <button id="holiday-shipping-quote" type="button" class="secondary">Calculate shipping</button>
+        <p id="holiday-shipping-status" role="status" aria-live="polite"></p>
+        <label>Recipient name <input name="recipient" autocomplete="shipping name" maxlength="120" required></label>
+        <label>Email <input name="email" type="email" autocomplete="shipping email" maxlength="254" required></label>
+        <label>Phone <input name="phone" type="tel" autocomplete="shipping tel" maxlength="40" required></label>
+        <label>Street address <input name="line1" autocomplete="shipping address-line1" maxlength="150" required></label>
+        <label>Apartment or suite (optional) <input name="line2" autocomplete="shipping address-line2" maxlength="150"></label>
+        <label>City <input name="city" autocomplete="shipping address-level2" maxlength="100" required></label>
+        <label>State or DC <input name="state" autocomplete="shipping address-level1" maxlength="80" required></label>
+        <label>ZIP code <input name="postal_code" autocomplete="shipping postal-code" inputmode="numeric" pattern="[0-9]{5}(-[0-9]{4})?" required></label>
+        <p class="help">Use a U.S. shipping address. You can enter a different billing address in Stripe.</p>
+      </form>
+    </fieldset>
+    <p id="holiday-delivery-total" class="total" hidden></p>
+    <button id="pay" type="button" disabled>Continue to secure checkout</button>
+    <p id="checkout-status" role="status" aria-live="polite"></p>
+  </section>
+</main>
+<dialog id="personalize" aria-labelledby="personalize-title">
+  <form id="personalize-form">
+    <h2 id="personalize-title">Personalize your item</h2>
+    <div id="personalize-fields"></div>
+    <label for="holiday-quantity">Quantity with this exact personalization</label>
+    <input id="holiday-quantity" name="quantity" type="number" min="1" max="300" step="1" value="1" required>
+    <p class="help">For a different name or design, add another item.</p>
+    <div class="actions"><button type="button" class="secondary" id="cancel-personalize">Cancel</button><button type="submit">Add to cart</button></div>
+    <p id="form-error" role="alert"></p>
+  </form>
+</dialog>
+<footer>J&amp;C Creations</footer>
+</body>
+</html>

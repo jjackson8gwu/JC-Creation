@@ -6,7 +6,7 @@ import stripe from '../lib/stripe.js';
 export const config = { schedule: '@hourly' };
 
 export default async () => {
-  if (process.env.STRIPE_SHIPPING_ENABLED !== 'true' || !process.env.STRIPE_SECRET_KEY ||
+  if ((process.env.STRIPE_SHIPPING_ENABLED !== 'true' && !process.env.STRIPE_STORE_LIVE_ACCOUNT) || !process.env.STRIPE_SECRET_KEY ||
       !process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) return;
   const account = await stripe.stripeRequest('account');
   const mode = /^[sr]k_(test|live)_/.exec(process.env.STRIPE_SECRET_KEY.trim())?.[1];
@@ -20,3 +20,4 @@ export default async () => {
     catch { console.error('Shipping recovery needs admin review:', hold.id); }
   }
 };
+
