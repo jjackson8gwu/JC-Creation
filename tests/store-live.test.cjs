@@ -51,3 +51,41 @@ test('sessions cannot redirect to Stripe with a wrong gross, currency or shippin
     {automatic_tax:{ enabled:true,status:'requires_location_inputs' } }])
     assert.throws(()=>live.checkSession({ ...s,...u },2000,true),/Unexpected/);
 });
+test('regular live pickup reserves and links one account-scoped, tax-inclusive Stripe checkout', async () => {
+  const {handler} = require('../netlify/functions/start-checkout');
+  const originalFetch=global.fetch;
+  const vars={...good, SUPABASE_URL:'https://data.example.invalid', SUPABASE_SERVICE_KEY:'local-test-credential',
+    STRIPE_WEBHOOK_SECRET:'whsec_dummylocally'};
+  const prev=Object.fromEntries(Object.keys(vars).map(k=>[k,process.env[k]]));
+  Object.assign(process.env,vars);
+  const calls=[];
+  global.fetch=async(url,options)=>{
+    calls.push([url,options]);
+    let body;
+    if(url.endsWith('/v1/account'))body={id:'acct_Test'};
+    else if(url.endsWith('/reserve_live_pickup_checkout')){
+      assert.equal(JSON.parse(options.body).live_config.pickup_tax_location,'taxloc_Test');
+      body={items:hold.items,expires_at:1796696200};
+    }else if(url.endsWith('/v1/checkout/sessions')){
+      assert.equal(options.body.get('metadata[jcc_pricing]'),live.recipe);
+      assert.equal(options.body.get('line_items[0][price_data][product_data][tax_details][performance_location]'),'taxloc_Test');
+      assert.equal(options.body.get('success_url'),'https://www.jccreations.xyz/order/?checkout=returned');
+      body={ id:'cs_live_Fixture',url:'https://checkout.stripe.com/c/pay/fixture',livemode:true,currency:'usd',
+        amount_total:1000,amount_subtotal:1000,automatic_tax:{enabled:true,status:'requires_location_inputs'} };
+    }else if(url.endsWith('/link_live_pickup_checkout')){
+      assert.equal(JSON.parse(options.body).session_id,'cs_live_Fixture');body={ok:true};
+    }else throw new Error('Unexpected '+url);
+    return {ok:true,json:async()=>body};
+  };
+  try{
+    const get={httpMethod:'GET',rawUrl:'https://www.jccreations.xyz/.netlify/functions/start-checkout'};
+    assert.equal(JSON.parse((await handler(get)).body).available,true);
+    assert.equal(JSON.parse((await handler({...get,rawUrl:'https://deploy-preview-4--jccreations.netlify.app'})).body).available,false);
+    const r=await handler({...get,httpMethod:'POST',body:JSON.stringify({requestId:'a0000000-0000-4000-8000-000000000001',items:[{id:'full-catalog-item',quantity:2}]})});
+    assert.equal(r.statusCode,200);
+    assert.equal(calls.length,4);
+  }finally{
+    global.fetch=originalFetch;
+    for(const [k,v] of Object.entries(prev)) v===undefined ? delete process.env[k] : process.env[k]=v;
+  }
+});

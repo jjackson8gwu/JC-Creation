@@ -31,8 +31,8 @@ function stripeFailure(response, session) {
 }
 
 exports.handler = async (event) => {
-  const { STRIPE_SECRET_KEY: key, STRIPE_WEBHOOK_SECRET: webhook, STRIPE_CHECKOUT_ORIGIN: production ? production.origin : origin,
-    STRIPE_PICKUP_PRODUCTS: production ? 'inventory-checked' : products, STRIPE_PICKUP_ENABLED: enabled } = process.env;
+  const { STRIPE_SECRET_KEY: key, STRIPE_WEBHOOK_SECRET: webhook, STRIPE_CHECKOUT_ORIGIN: origin,
+    STRIPE_PICKUP_PRODUCTS: products, STRIPE_PICKUP_ENABLED: enabled } = process.env;
   const production = storeLive.config(event.rawUrl);
   const missing = Object.entries({
     STRIPE_SECRET_KEY: key,
