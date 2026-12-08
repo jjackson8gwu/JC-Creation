@@ -1,22 +1,24 @@
 /* Shared storefront styles own the header, menu, type and product cards. */
 .holiday-page { color: #333; }
-.holiday-page .header-flex { flex-direction: row; align-items: center; gap: .75rem; }
+.holiday-page header { --holiday-header-gutter: 2rem; }
+.holiday-page .header-flex {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 47px;
+}
+.holiday-page .hamburger {
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--holiday-header-gutter));
+  top: 50%;
+  transform: translateY(-50%);
+}
+.holiday-page .hamburger:focus-visible { outline-offset: -3px; }
 .holiday-page .header-logo { max-width: 100%; }
 .holiday-page .holiday-cart-link { text-decoration: none; white-space: nowrap; }
 .holiday-page.holiday-menu-open { overflow: hidden; }
-.holiday-page .mobile-menu { padding-top: 1rem; }
 .holiday-page .mobile-menu:not(.active) { visibility: hidden; }
-.holiday-page .mobile-menu a[aria-current="page"] { color: #ffbc85; font-weight: bold; }
-.holiday-page .mobile-menu a[aria-current="page"]:hover { color: #333; }
-.holiday-page .holiday-menu-close {
-  margin-inline: 20px;
-  padding: .55rem .85rem;
-  color: white;
-  background: transparent;
-  border: 1px solid #aaa;
-  border-radius: 6px;
-  cursor: pointer;
-}
 .holiday-page main { max-width: 1200px; margin: 0 auto; padding: 0 15px 2.5rem; }
 .holiday-page #holiday-top,
 .holiday-page #designs,
@@ -119,6 +121,7 @@
 .holiday-page :is(header,.mobile-menu) :is(a,button):focus-visible { outline-color: #fff; }
 .holiday-page footer { padding: 1rem; text-align: center; color: #555; }
 @media (max-width: 768px) {
+  .holiday-page header { --holiday-header-gutter: 1rem; }
   .holiday-page .products { gap: 12px; padding: 8px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
