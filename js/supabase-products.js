@@ -25,6 +25,7 @@
       priceEach:      row.price_each      || false,
       images:         row.images          || [],
       customOptions:  row.custom_options  || [],
+      variantStock:   row.variant_stock ?? null,
     };
   }
 

@@ -870,6 +870,12 @@ function initializeEventListeners() {
 
       // ── Submit order form to Formspree via AJAX ───────────────────────────
       try {
+        // Requests are not reservations; recheck live options before sending.
+        if (cart.some(item => item.id)) {
+          const fresh = await window.loadCatalog();
+          const problem = trackedCartProblem(fresh,cart);
+          if (problem) { alert(problem); return; }
+        }
         const formData = new FormData(checkoutForm);
         const res = await fetch(checkoutForm.action, {
           method: 'POST',
@@ -1080,6 +1086,36 @@ function injectOptionsModal() {
   document.body.appendChild(modal);
 }
 
+function escapeOptionText(value) {
+  return String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function trackedOptionRemaining(product, value, basket = cart) {
+  if (product.variantStock == null) return null;
+  const label = product.customOptions[0]?.label;
+  if (!Object.hasOwn(product.variantStock, value)) return 0;
+  const inCart = basket.filter(row => row.id === product.id && row.selections?.[label] === value)
+    .reduce((sum,row) => sum + row.quantity, 0);
+  return Math.max(0, Number(product.variantStock[value]) - inCart);
+}
+
+function trackedCartProblem(catalog, basket) {
+  const totals = new Map();
+  for (const row of basket) {
+    const p = catalog.products.find(item => item.id === row.id);
+    if (!p || p.variantStock == null) continue;
+    const label = p.customOptions[0]?.label;
+    const value = row.selections?.[label];
+    if (!Number.isInteger(row.quantity) || row.quantity < 1 || !Object.hasOwn(p.variantStock,value))
+      return p.name + ': please choose an available option again.';
+    const key = JSON.stringify([row.id,value]);
+    const count = (totals.get(key) || 0) + row.quantity;
+    totals.set(key,count);
+    if (count > p.variantStock[value]) return p.name + ' (' + value + '): only ' + p.variantStock[value] + ' available. Please update your cart.';
+  }
+  return null;
+}
+
 function openOptionsSelection(itemId, buttonElement) {
   if (!productsData) return;
   const product = productsData.products.find(p => p.id === itemId);
@@ -1097,11 +1133,15 @@ function openOptionsSelection(itemId, buttonElement) {
   const container = document.getElementById('options-selects-container');
   container.innerHTML = product.customOptions.map((opt, idx) => `
     <div style="margin-bottom:16px">
-      <label style="display:block;font-weight:bold;margin-bottom:6px;color:#1a4054">${opt.label}</label>
+      <label style="display:block;font-weight:bold;margin-bottom:6px;color:#1a4054">${escapeOptionText(opt.label)}</label>
       <select id="opt-sel-${idx}"
         style="width:100%;padding:9px 12px;border:2px solid #ddd;border-radius:8px;font-size:14px">
-        <option value="">— Select ${opt.label} —</option>
-        ${opt.values.map(v => `<option value="${v}">${v}</option>`).join('')}
+        <option value="">— Select ${escapeOptionText(opt.label)} —</option>
+        ${opt.values.map(v => {
+          const remaining = idx === 0 ? trackedOptionRemaining(product,v) : null;
+          const unavailable = remaining !== null && remaining < quantity;
+          return `<option value="${escapeOptionText(v)}" ${unavailable ? 'disabled' : ''}>${escapeOptionText(v)}${remaining === null ? '' : remaining === 0 ? ' (Sold out)' : ' (' + remaining + ' available)'}</option>`;
+        }).join('')}
       </select>
     </div>`).join('');
 
@@ -1130,6 +1170,13 @@ function confirmOptionsSelection() {
       return;
     }
     selections[product.customOptions[i].label] = val;
+  }
+  if (product.variantStock != null) {
+    const available = trackedOptionRemaining(product,selections[product.customOptions[0].label]);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > available) {
+      alert('Only ' + available + ' of this selection are available. Choose a smaller quantity.');
+      return;
+    }
   }
 
   const selKey = JSON.stringify(selections);
