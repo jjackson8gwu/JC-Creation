@@ -129,6 +129,7 @@
       font-size: 0.72rem; background: #e3f2fd; color: #1565c0;
       padding: 2px 8px; border-radius: 10px; white-space: nowrap;
     }
+    #variant-stock-fields[hidden], #o-variant-container[hidden] { display:none !important; }
     .low-stock td:first-child { border-left: 3px solid #ff9800; }
     .out-stock td:first-child { border-left: 3px solid #e53935; }
 
@@ -702,6 +703,13 @@
         </button>
       </div>
 
+      <fieldset class="form-group full" id="variant-stock-fields" hidden>
+        <legend>Stock by color, character or style</legend>
+        <label class="checkbox-row"><input type="checkbox" id="f-trackVariants" onchange="renderVariantFields()"> Track each selection separately</label>
+        <small>For one custom option group. Enter the on-hand count for each choice, including zero. The product total is calculated automatically.</small>
+        <div id="variant-stock-inputs"></div>
+      </fieldset>
+
       <!-- Image upload -->
       <div class="form-group full">
         <label>Product Images</label>
@@ -783,6 +791,7 @@ const STORAGE_API  = `${SUPABASE_URL}/storage/v1/object/product-images`;
 
 let adminToken = null;
 let shippingSchemaAvailable = false;
+let variantSchemaAvailable = false;
 
 // ============================================================
 // AUTH
@@ -832,6 +841,60 @@ let uploadedUrls  = [];       // final public URLs for the product being saved
 
 // ── Custom Options Builder ──────────────────────────────────────────────────
 let adminOptionsArr = []; // [{label:'Intensity', values:['Low','Medium','High']}]
+let variantDraft = Object.create(null);
+function resetVariantEditor(stock) {
+  variantDraft = Object.assign(Object.create(null),stock || {});
+  document.getElementById('variant-stock-fields').hidden = !variantSchemaAvailable;
+  document.getElementById('f-trackVariants').checked = stock != null;
+}
+function updateVariantTotal() {
+  const track = variantSchemaAvailable && document.getElementById('f-trackVariants').checked;
+  const qty = document.getElementById('f-quantity');
+  qty.disabled = track;
+  if (!track) return;
+  const values = adminOptionsArr.length === 1 ? adminOptionsArr[0].values : [];
+  qty.value = values.reduce((sum,v) => sum + (Number.isInteger(Number(variantDraft[v])) && variantDraft[v] !== '' ? Number(variantDraft[v]) : 0),0);
+}
+function renderVariantFields() {
+  const area = document.getElementById('variant-stock-inputs');
+  if (!area) return;
+  area.replaceChildren();
+  if (variantSchemaAvailable && document.getElementById('f-trackVariants').checked) {
+    if (!document.getElementById('f-hasOptions').checked || adminOptionsArr.length !== 1 || !adminOptionsArr[0].values.length) {
+      area.textContent = 'Set exactly one custom option group with its choices first.';
+    } else {
+      adminOptionsArr[0].values.forEach(v => {
+        const line = document.createElement('label');
+        line.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-top:6px';
+        const name = document.createElement('span');
+        name.textContent = v;
+        const input = document.createElement('input');
+        input.type = 'number'; input.min = '0'; input.max = '2147483647'; input.step = '1';
+        input.style.width = '90px'; input.value = variantDraft[v] ?? '';
+        input.setAttribute('aria-label','On hand: '+v);
+        input.addEventListener('input',()=>{variantDraft[v]=input.value;updateVariantTotal();});
+        line.append(name,input); area.appendChild(line);
+      });
+    }
+  }
+  updateVariantTotal();
+}
+function readVariantStock() {
+  if (!variantSchemaAvailable || !document.getElementById('f-trackVariants').checked) return null;
+  const opts = getAdminCustomOptions();
+  if (opts.length !== 1 || opts[0].values.length === 0 ||
+      document.getElementById('f-madeToOrder').checked || document.getElementById('f-requiresColor').checked ||
+      document.getElementById('f-priceVaries').checked)
+    throw new Error('Tracked stock requires one custom option group, with no generic color, made-to-order or variable-price toggle.');
+  const entries = opts[0].values.map(v => {
+    const n = Number(variantDraft[v]);
+    if (!Object.hasOwn(variantDraft,v) || String(variantDraft[v]).trim() === '' || !Number.isInteger(n) || n<0 || n>2147483647)
+      throw new Error('Enter a whole, nonnegative count for ' + v + '.');
+    return [v,n];
+  });
+  if (entries.reduce((sum,row)=>sum+row[1],0)>2147483647) throw new Error('Total inventory is too large.');
+  return Object.fromEntries(entries);
+}
 
 function toggleOptionsBuilder() {
   const checked = document.getElementById('f-hasOptions').checked;
@@ -840,6 +903,7 @@ function toggleOptionsBuilder() {
     adminOptionsArr = [{ label: '', values: [] }];
     renderAdminOptionGroups();
   }
+  renderVariantFields();
 }
 
 function addAdminOptionGroup() {
@@ -901,6 +965,7 @@ function renderAdminOptionGroups() {
           onclick="addAdminOptionValue(${idx})">+ Add</button>
       </div>
     </div>`).join('');
+  renderVariantFields();
 }
 
 function getAdminCustomOptions() {
@@ -931,6 +996,7 @@ async function initAdmin() {
   toast('Loading products…');
   try {
     const rows = await sbFetch('/rest/v1/products?order=display_order.asc,name.asc&limit=1000');
+    variantSchemaAvailable = rows.length > 0 && rows.every(row => Object.hasOwn(row,'variant_stock'));
     shippingSchemaAvailable = rows.length > 0 && rows.every(row =>
       Object.hasOwn(row, 'shipping_weight_oz') && Object.hasOwn(row, 'shipping_mode'));
     if (!rows.length) {
@@ -968,6 +1034,8 @@ function mapRow(r) {
     priceEach:     r.price_each      || false,
     images:        r.images          || [],
     customOptions: r.custom_options  || [],
+    variantStock:  r.variant_stock ?? null,
+    updatedAt:     r.updated_at ?? null,
     shippingWeightOz: r.shipping_weight_oz == null ? null : Number(r.shipping_weight_oz),
     shippingMode: r.shipping_mode || 'quote',
     display_order: r.display_order   || 0,
@@ -1087,7 +1155,7 @@ function renderTable() {
       </td>
       <td>
         <input class="qty-input ${c.quantity !== undefined ? 'changed' : ''}"
-          type="number" min="0" value="${qty}"
+          type="number" min="0" value="${qty}" ${p.variantStock != null ? 'disabled title="Edit counts by selection using Edit Product"' : ''}
           onchange="markChange('${p.id}', 'quantity', parseInt(this.value)||0); this.classList.add('changed')">
       </td>
       <td>
@@ -1132,6 +1200,10 @@ function escHtml(s) {
 // INLINE CHANGES
 // ============================================================
 function markChange(id, field, value) {
+  const tracked = products.find(x=>x.id===id)?.variantStock != null;
+  if (tracked && (field === 'quantity' || field === 'madeToOrder' && value)) {
+    toast('Edit stock by selection in the product editor.'); return;
+  }
   if (!changes[id]) changes[id] = {};
   // Compare with original
   const p = products.find(x => x.id === id);
@@ -1241,6 +1313,8 @@ function openAddModal() {
   document.getElementById('f-hasOptions').checked    = false;
   document.getElementById('options-builder').style.display = 'none';
   adminOptionsArr = [];
+  resetVariantEditor(null);
+  renderVariantFields();
   document.getElementById('admin-option-groups').innerHTML = '';
   document.getElementById('img-preview').innerHTML   = '';
   document.getElementById('img-upload-status').textContent = '';
@@ -1275,6 +1349,7 @@ function openEditModal(id) {
   // Populate custom options builder
   const opts = p.customOptions || [];
   adminOptionsArr = JSON.parse(JSON.stringify(opts));
+  resetVariantEditor(p.variantStock);
   document.getElementById('f-hasOptions').checked = opts.length > 0;
   document.getElementById('options-builder').style.display = opts.length > 0 ? '' : 'none';
   renderAdminOptionGroups();
@@ -1386,6 +1461,9 @@ async function saveProduct() {
     return;
   }
 
+  let trackedStock;
+  try { trackedStock = readVariantStock(); }
+  catch (e) { errEl.textContent=e.message; errEl.style.display='block'; return; }
   const btn = document.getElementById('save-product-btn');
   btn.disabled = true;
   btn.textContent = 'Saving…';
@@ -1405,7 +1483,8 @@ async function saveProduct() {
       name,
       description:    document.getElementById('f-description').value.trim() || `Custom 3D printed ${name}`,
       price:          parseFloat(document.getElementById('f-price').value) || 0,
-      quantity:       parseInt(document.getElementById('f-quantity').value) || 0,
+      quantity:       trackedStock == null ? (parseInt(document.getElementById('f-quantity').value) || 0) : Object.values(trackedStock).reduce((sum,n)=>sum+n,0),
+      ...(variantSchemaAvailable ? {variant_stock:trackedStock, updated_at:new Date().toISOString()} : {}),
       category,
       requires_color: document.getElementById('f-requiresColor').checked,
       color_count:    parseInt(document.getElementById('f-colorCount').value) || 1,
@@ -1420,7 +1499,9 @@ async function saveProduct() {
 
     if (editTarget) {
       // UPDATE
-      const stockFilter = editTarget.quantity == null ? '&quantity=is.null' : `&quantity=eq.${encodeURIComponent(editTarget.quantity)}`;
+      let stockFilter = editTarget.quantity == null ? '&quantity=is.null' : `&quantity=eq.${encodeURIComponent(editTarget.quantity)}`;
+      if (variantSchemaAvailable && (editTarget.variantStock != null || trackedStock != null) && editTarget.updatedAt)
+        stockFilter += '&updated_at=eq.' + encodeURIComponent(editTarget.updatedAt);
       const saved = await sbFetch(`/rest/v1/products?id=eq.${encodeURIComponent(id)}${stockFilter}`, {
         method: 'PATCH', body: JSON.stringify(row)
       });
@@ -2022,8 +2103,23 @@ async function deleteOrder(id) {
 // ============================================================
 // ADD ORDER MODAL
 // ============================================================
+let variantOrderRequestId = null;
+function renderOrderVariant() {
+  const area = document.getElementById('o-variant-container');
+  const select = document.getElementById('o-variant');
+  const tracked = selectedOrderProduct?.variantStock != null;
+  area.hidden = !tracked;
+  select.replaceChildren(new Option('Select an option',''));
+  if (tracked) {
+    document.getElementById('o-variant-label').textContent = selectedOrderProduct.customOptions[0].label;
+    for (const [value,stock] of Object.entries(selectedOrderProduct.variantStock))
+      select.add(new Option(value+' ('+stock+' on hand)',value));
+  }
+}
 function openAddOrderModal() {
   selectedOrderProduct = null;
+  variantOrderRequestId = crypto.randomUUID();
+  renderOrderVariant();
   document.getElementById('o-customer').value = '';
   document.getElementById('o-contact').value  = '';
   document.getElementById('o-src').value      = 'in_person';
@@ -2058,6 +2154,7 @@ function filterOrderItems() {
   const q    = document.getElementById('o-item').value.toLowerCase().trim();
   const box  = document.getElementById('o-item-suggestions');
   selectedOrderProduct = null;
+  renderOrderVariant();
   if (!q) { box.style.display = 'none'; return; }
   const matches = products.filter(p => p.name.toLowerCase().includes(q)).slice(0, 12);
   if (!matches.length) { box.style.display = 'none'; return; }
@@ -2072,6 +2169,7 @@ function selectOrderProduct(id) {
   const p = products.find(x => x.id === id);
   if (!p) return;
   selectedOrderProduct = p;
+  renderOrderVariant();
   document.getElementById('o-item').value  = p.name;
   document.getElementById('o-price').value = (p.price || 0).toFixed(2);
   document.getElementById('o-item-suggestions').style.display = 'none';
@@ -2107,6 +2205,25 @@ async function saveOrder() {
       order_date:       document.getElementById('o-date').value,
     };
 
+    if (selectedOrderProduct?.variantStock != null) {
+      const choice = document.getElementById('o-variant').value;
+      const rawQty = Number(document.getElementById('o-qty').value);
+      if (!Number.isInteger(rawQty) || rawQty < 1) throw new Error('Enter a positive whole quantity.');
+      if (!Object.hasOwn(selectedOrderProduct.variantStock,choice))
+        throw new Error('Select the color, character or style before saving.');
+      const result = await sbFetch('/rest/v1/rpc/record_variant_order', {
+        method: 'POST', body: JSON.stringify({
+          request_id: variantOrderRequestId, order_data: row, selected_value: choice,
+          deduct_stock: document.getElementById('o-deduct').checked
+        })
+      });
+      if (!result?.order || !result?.product) throw new Error('Could not confirm saved order. Retry this form to check the same order ID.');
+      orders = [result.order,...orders.filter(x=>x.id!==result.order.id)];
+      const idx = products.findIndex(x=>x.id===result.product.id);
+      if (idx>=0) products[idx] = mapRow(result.product);
+      renderTable(); updateStats(); renderOrders(); updateOrderStats();
+      closeOrderModal(); toast('✓ Order saved!',3000); return;
+    }
     const saved = await sbFetch('/rest/v1/orders', { method: 'POST', body: JSON.stringify(row) });
     if (saved && saved[0]) orders.unshift(saved[0]);
 
@@ -2175,6 +2292,10 @@ function toast(msg, ms = 2000) {
         <label>Item *</label>
         <input type="text" id="o-item" placeholder="Start typing to search…" oninput="filterOrderItems()" autocomplete="off">
         <div id="o-item-suggestions" style="border:1px solid #ddd;border-radius:6px;max-height:160px;overflow-y:auto;display:none;background:white;position:relative;z-index:10;margin-top:2px;font-size:0.88rem"></div>
+      </div>
+      <div class="form-group full" id="o-variant-container" hidden>
+        <label for="o-variant" id="o-variant-label">Selection</label>
+        <select id="o-variant"></select>
       </div>
       <div class="form-group">
         <label>Quantity</label>
