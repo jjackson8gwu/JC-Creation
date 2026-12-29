@@ -387,26 +387,81 @@ function injectPromoUI() {
   totalEl.parentNode.insertBefore(box, totalEl);
 }
 
-// Available colors list
-const availableColors = [
-  'Amolen-Black-Red', 'Bambu_Green', 'Black', 'Blue-Gray', 'Blue', 'BrightGreen',
-  'Brown', 'CocoaBrown', 'Cookiecad-DarkMagic', 'Cookiecad-Fairy-Floss',
-  'Cookiecad-Green-Apple', 'Cookiecad-Mint-Green-Elixir', 'Cookiecad-Pastel-Rainbow',
-  'Cyan', 'Elegoo-Beige', 'Gold', 'Glow-Green', 'Gray', 'HotPink', 'IndigoPurple',
-  'iSANMATE-Blue-Green-Pink', 'iSANMATE-Bluish-Green-Purple', 'iSANMATE-Gradient_Red-Orange',
-  'Light_Gray', 'Magenta', 'MaroonRed', 'Matte-Apple-Green', 'Matte-Caramel',
-  'Matte-Dark-Blue', 'Matte-Dark-Green', 'Matte-Desert-Tan', 'Matte-Grass-Green',
-  'Matte-Ice-Blue', 'Matte-Latte-Brown', 'Matte-Lemon-Yellow', 'Matte-Lilac-Purple',
-  'Matte-Plum', 'Matte-Sakura-Pink', 'Matte-Sky-Blue', 'Orange', 'Purple', 'Red',
-  'Silver', 'SunflowerYellow', 'Sunlu-Purple-Green-Matte', 'Sunlu-Yellow-Cyan-Matte',
-  'Turquoise', 'White', 'Yellow', 'Ziro-Colorful_Mist-Matte', 'Ziro-Matcha-Matte',
-  'Ziro-Meadow_Mirage-Matte', 'Ziro-Neon-Matte', 'Ziro-Northern_Lights-Matte',
-  'Ziro-Rainbow_Blaze-Matte', 'Ziro-Rosy-Cloud-Matte', 'Ziro-Rusted_Jungle-Matte',
-  'Ziro-Vibrant_Coral-Matte'
-];
+// Shared filament palette: the admin controls availability, names and swatch images.
+// Never fall back to hard-coded choices when the live catalog cannot be loaded.
+const COLOR_API_URL = 'https://ldgdubwptbxqrtjghxau.supabase.co/rest/v1/filament_colors';
+const COLOR_API_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxkZ2R1YndwdGJ4cXJ0amdoeGF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE1NjQ0MDgsImV4cCI6MjA5NzE0MDQwOH0.DjAaIinhAeWkrciogJa1Dv-_Sw4NrE-8BIBAOrwHrnk'; // public anon key, RLS restricts writes
+async function loadAvailableColors() {
+  const res = await fetch(COLOR_API_URL + '?select=id,name,image_url,is_available&is_available=eq.true&order=name.asc&limit=1000', {
+    headers: { apikey: COLOR_API_KEY, Authorization: 'Bearer ' + COLOR_API_KEY },
+    cache: 'no-store'
+  });
+  if (!res.ok) throw new Error('Color catalog unavailable');
+  const rows = await res.json();
+  if (!Array.isArray(rows)) throw new Error('Invalid color catalog');
+  return rows.filter(row => row.is_available === true && typeof row.id === 'string' && typeof row.name === 'string');
+}
+
+function findAvailableColor(rows, id, name) {
+  if (id) return rows.find(row => row.id === id && row.name === name);
+  // Older carts contain the previous dropdown ID instead of a human-readable name.
+  return rows.find(row => row.id === name || row.name === name);
+}
+
+function genericColorCartProblem(rows, basket) {
+  for (const item of basket) {
+    if (item.selections) continue; // fixed stock variants are not filament choices
+    if (item.colors) {
+      if (!findAvailableColor(rows, item.colors.primaryId, item.colors.primary) ||
+          (item.colorCount >= 2 && !findAvailableColor(rows, item.colors.secondaryId, item.colors.secondary))) {
+        return item.name + ': a selected color is no longer available. Please remove the item and select colors again.';
+      }
+    } else if (item.color && !findAvailableColor(rows, null, item.color)) {
+      return item.name + ': a selected color is no longer available. Please select again.';
+    }
+  }
+  return null;
+}
+
+function populateColorSelect(select, rows) {
+  const options = [new Option('Select a color...', '')];
+  for (const row of rows) options.push(new Option(row.name, row.id));
+  select.replaceChildren(...options);
+}
+
+async function renderPublicColorGallery() {
+  const grid = document.getElementById('live-color-grid');
+  if (!grid) return;
+  const status = document.getElementById('color-catalog-status');
+  try {
+    const rows = await loadAvailableColors();
+    grid.replaceChildren();
+    for (const row of rows) {
+      const card = document.createElement('div');
+      card.className = 'color-swatch';
+      const img = document.createElement('img');
+      img.src = row.image_url;
+      img.alt = row.name;
+      img.loading = 'lazy';
+      const name = document.createElement('span');
+      name.textContent = row.name;
+      card.append(img, name);
+      grid.append(card);
+    }
+    status.textContent = rows.length ? '' : 'No colors are currently available. Please contact us for options.';
+  } catch (e) {
+    grid.replaceChildren();
+    status.textContent = 'Colors could not be loaded. Please refresh or contact us.';
+  }
+}
+
+let colorModalLoading = false;
+let colorConfirmLoading = false;
+let modalColors = [];
 
 // Initialize everything when DOM is loaded
 document.addEventListener("DOMContentLoaded", () => {
+  renderPublicColorGallery();
   initializeCarousel();
   initializeEventListeners();
   updateCartDisplay();
@@ -876,6 +931,10 @@ function initializeEventListeners() {
           const problem = trackedCartProblem(fresh,cart);
           if (problem) { alert(problem); return; }
         }
+        if (cart.some(item => !item.selections && (item.colors || item.color))) {
+          const colorProblem = genericColorCartProblem(await loadAvailableColors(), cart);
+          if (colorProblem) { alert(colorProblem); return; }
+        }
         const formData = new FormData(checkoutForm);
         const res = await fetch(checkoutForm.action, {
           method: 'POST',
@@ -1023,7 +1082,23 @@ function addToCart(itemName, price, buttonElement, itemId) {
 }
 
 // Enhanced Color Selection Functions for Multi-Color Support
-function openColorSelection(itemName, price, buttonElement, colorCount = 1, itemId = '') {
+async function openColorSelection(itemName, price, buttonElement, colorCount = 1, itemId = '') {
+  if (colorModalLoading) return;
+  colorModalLoading = true;
+  buttonElement.disabled = true;
+  try {
+    modalColors = await loadAvailableColors();
+    if (!modalColors.length) { alert('No colors are currently available. Please contact us.'); return; }
+    populateColorSelect(document.getElementById('color-select-1'), modalColors);
+    populateColorSelect(document.getElementById('color-select-2'), modalColors);
+  } catch (e) {
+    modalColors = [];
+    alert('Could not load available colors. Please try again.');
+    return;
+  } finally {
+    colorModalLoading = false;
+    buttonElement.disabled = false;
+  }
   const quantityInput = buttonElement.parentNode.querySelector(".quantity-input");
   const quantity = parseInt(quantityInput.value) || 1;
 
@@ -1244,13 +1319,16 @@ function closeQuoteModal() {
   document.body.style.overflow = 'auto';
 }
 
-function confirmAddToCart() {
-  if (!pendingItem) return;
+async function confirmAddToCart() {
+  if (!pendingItem || colorConfirmLoading) return;
+  const itemAtStart = pendingItem;
   
   const colorSelect1 = document.getElementById('color-select-1');
   const colorSelect2 = document.getElementById('color-select-2');
-  const primaryColor = colorSelect1.value;
-  const secondaryColor = colorSelect2.value;
+  const primaryId = colorSelect1.value;
+  const secondaryId = colorSelect2.value;
+  const primaryColor = modalColors.find(row => row.id === primaryId)?.name;
+  const secondaryColor = modalColors.find(row => row.id === secondaryId)?.name;
   
   if (!primaryColor) {
     alert('Please select a primary color before adding to cart.');
@@ -1262,16 +1340,40 @@ function confirmAddToCart() {
     return;
   }
   
+  colorConfirmLoading = true;
+  try {
+    const fresh = await loadAvailableColors();
+    if (pendingItem !== itemAtStart) return;
+    if (colorSelect1.value !== primaryId || (pendingItem.colorCount >= 2 && colorSelect2.value !== secondaryId)) {
+      alert('Your selections changed. Please confirm the new colors.');
+      return;
+    }
+    if (!findAvailableColor(fresh, primaryId, primaryColor) ||
+        (pendingItem.colorCount >= 2 && !findAvailableColor(fresh, secondaryId, secondaryColor))) {
+      modalColors = fresh;
+      populateColorSelect(colorSelect1, fresh);
+      populateColorSelect(colorSelect2, fresh);
+      alert('Color availability has changed. Please select again.');
+      return;
+    }
+  } catch (e) {
+    alert('Could not verify your selected colors. Please try again.');
+    return;
+  } finally { colorConfirmLoading = false; }
+
   let colorInfo;
   if (pendingItem.colorCount >= 2) {
     colorInfo = {
       primary: primaryColor,
       secondary: secondaryColor,
+      primaryId,
+      secondaryId,
       display: `${primaryColor} & ${secondaryColor}`
     };
   } else {
     colorInfo = {
       primary: primaryColor,
+      primaryId,
       display: primaryColor
     };
   }
@@ -1279,11 +1381,10 @@ function confirmAddToCart() {
   const existingItemIndex = cart.findIndex(item => {
     if (item.name !== pendingItem.name) return false;
     if (pendingItem.colorCount >= 2) {
-      return item.colors && 
-             item.colors.primary === colorInfo.primary && 
-             item.colors.secondary === colorInfo.secondary;
+      return item.colors && item.colors.primary === colorInfo.primary && item.colors.secondary === colorInfo.secondary &&
+             item.colors.primaryId === colorInfo.primaryId && item.colors.secondaryId === colorInfo.secondaryId;
     } else {
-      return item.colors && item.colors.primary === colorInfo.primary;
+      return item.colors && item.colors.primary === colorInfo.primary && item.colors.primaryId === colorInfo.primaryId;
     }
   });
   
@@ -1337,11 +1438,11 @@ function updateCartDisplay() {
         let colorDisplay = '';
         if (item.selections && Object.keys(item.selections).length > 0) {
           const selText = Object.entries(item.selections).map(([k,v]) => `${k}: ${v}`).join(', ');
-          colorDisplay = `<div class="item-color">${selText}</div>`;
+          colorDisplay = `<div class="item-color">${escapeOptionText(selText)}</div>`;
         } else if (item.colors) {
-          colorDisplay = `<div class="item-color">Color${item.colorCount >= 2 ? 's' : ''}: ${item.colors.display}</div>`;
+          colorDisplay = `<div class="item-color">Color${item.colorCount >= 2 ? 's' : ''}: ${escapeOptionText(item.colors.display)}</div>`;
         } else if (item.color) {
-          colorDisplay = `<div class="item-color">Color: ${item.color}</div>`;
+          colorDisplay = `<div class="item-color">Color: ${escapeOptionText(item.color)}</div>`;
         }
         
         cartHTML += `

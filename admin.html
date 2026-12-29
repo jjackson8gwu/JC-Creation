@@ -267,6 +267,8 @@
     .orders-stats-bar { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
 
     @media (max-width: 640px) {
+      .tab-nav { flex-wrap: wrap; }
+      .tab-btn { flex: 1 1 50%; padding: 10px 8px; }
       .form-grid { grid-template-columns: 1fr; }
       th, td { padding: 8px 10px; }
     }
@@ -307,6 +309,7 @@
     <button class="tab-btn active" id="tab-inv" onclick="switchTab('inventory')">📦 Inventory</button>
     <button class="tab-btn"        id="tab-ord" onclick="switchTab('orders')">📋 Orders</button>
     <button class="tab-btn"        id="tab-promo" onclick="switchTab('promos')">🏷️ Promo Codes</button>
+    <button class="tab-btn"        id="tab-colors" onclick="switchTab('colors')">🎨 Colors</button>
   </div>
 
   <div class="tab-section active" id="tab-section-inventory">
@@ -454,6 +457,38 @@
   </div>
 
   </div><!-- end tab-section orders -->
+
+
+  <div class="tab-section" id="tab-section-colors">
+    <div style="padding:16px;background:white;border-radius:10px;margin-bottom:16px">
+      <h2 style="color:#1a4054;margin-bottom:8px">Filament colors</h2>
+      <p style="font-size:.9rem;color:#555;margin-bottom:12px">Available colors appear on the public Colors page and on all products marked Requires color choice. Turning a color off hides it from both. Products with specific color, character or style stock keep their own choices and counts.</p>
+      <div class="filter-bar">
+        <button class="btn btn-green" onclick="openColorEditor()">＋ Add Color</button>
+        <input id="color-search" type="search" placeholder="Search colors…" oninput="renderAdminColors()" aria-label="Search colors">
+        <select id="color-filter" onchange="renderAdminColors()" aria-label="Filter colors">
+          <option value="">All colors</option><option value="on">Available</option><option value="off">Unavailable</option>
+        </select>
+        <button class="btn btn-gray" onclick="loadAdminColors()">Refresh</button>
+      </div>
+      <p id="admin-color-status" role="status" style="font-size:.85rem;color:#555"></p>
+      <form id="color-editor" hidden style="margin-top:12px;padding:12px;border:1px solid #ddd;border-radius:8px">
+        <h3 id="color-editor-title" style="margin-bottom:10px">Add color</h3>
+        <div class="form-group"><label for="color-name">Color name</label><input id="color-name" maxlength="100" required></div>
+        <div class="form-group"><label class="checkbox-row"><input id="color-available" type="checkbox" checked> Available to customers</label></div>
+        <div class="form-group"><label for="color-photo">Swatch photo (JPEG, PNG, WebP; up to 5 MB)</label><input id="color-photo" type="file" accept="image/jpeg,image/png,image/webp"></div>
+        <img id="color-preview" alt="Current color photo" hidden style="width:120px;height:120px;object-fit:cover;border-radius:8px;margin-bottom:10px">
+        <p id="color-editor-error" role="alert" style="font-size:.85rem;color:#c62828;margin-bottom:8px"></p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-green" type="submit" id="color-save">Save color</button>
+          <button class="btn btn-gray" type="button" onclick="closeColorEditor()">Cancel</button>
+        </div>
+      </form>
+    </div>
+    <div class="table-wrap" style="margin-bottom:80px">
+      <table><thead><tr><th>Photo</th><th>Name</th><th>Available</th><th>Actions</th></tr></thead><tbody id="colors-tbody"></tbody></table>
+    </div>
+  </div><!-- end tab-section colors -->
 
   <!-- ═══════════ PROMO CODES TAB ═══════════ -->
   <div class="tab-section" id="tab-section-promos">
@@ -1631,15 +1666,200 @@ function switchTab(tab) {
   document.getElementById('tab-section-inventory').classList.toggle('active', tab === 'inventory');
   document.getElementById('tab-section-orders').classList.toggle('active', tab === 'orders');
   document.getElementById('tab-section-promos').classList.toggle('active', tab === 'promos');
+  document.getElementById('tab-section-colors').classList.toggle('active', tab === 'colors');
   document.getElementById('tab-inv').classList.toggle('active', tab === 'inventory');
   document.getElementById('tab-ord').classList.toggle('active', tab === 'orders');
   document.getElementById('tab-promo').classList.toggle('active', tab === 'promos');
+  document.getElementById('tab-colors').classList.toggle('active', tab === 'colors');
   document.getElementById('inv-actions').style.display   = tab === 'inventory' ? '' : 'none';
   document.getElementById('ord-actions').style.display   = tab === 'orders'    ? '' : 'none';
   document.getElementById('promo-actions').style.display = tab === 'promos'    ? '' : 'none';
   if (tab === 'orders' && orders.length === 0) loadOrders();
   if (tab === 'promos' && promos.length === 0) loadPromos();
+  if (tab === 'colors') loadAdminColors();
 }
+
+// ============================================================
+// SHARED FILAMENT COLOR CATALOG (independent of product variants)
+// ============================================================
+let adminColors = [];
+let colorEditRow = null;
+let colorBusy = false;
+let colorPreviewUrl = null;
+
+function setColorStatus(message) {
+  document.getElementById('admin-color-status').textContent = message;
+}
+
+async function loadAdminColors() {
+  if (colorBusy) return;
+  setColorStatus('Loading colors…');
+  try {
+    adminColors = await sbFetch('/rest/v1/filament_colors?order=name.asc&limit=1000', {cache:'no-store'}) || [];
+    renderAdminColors();
+    setColorStatus(adminColors.filter(c => c.is_available).length + ' available of ' + adminColors.length + ' colors');
+  } catch (e) {
+    setColorStatus('Could not load colors. Try Refresh.');
+  }
+}
+
+function renderAdminColors() {
+  const search = document.getElementById('color-search').value.toLowerCase().trim();
+  const filter = document.getElementById('color-filter').value;
+  const tbody = document.getElementById('colors-tbody');
+  tbody.replaceChildren();
+  const rows = adminColors.filter(c => c.name.toLowerCase().includes(search) &&
+    (!filter || (filter === 'on' ? c.is_available : !c.is_available)));
+  for (const row of rows) {
+    const tr = document.createElement('tr');
+    const imageTd = document.createElement('td');
+    const img = document.createElement('img');
+    img.src = row.image_url; img.alt = row.name; img.loading = 'lazy';
+    img.style.cssText = 'width:54px;height:54px;object-fit:cover;border-radius:5px';
+    imageTd.append(img);
+    const nameTd = document.createElement('td'); nameTd.textContent = row.name;
+    const availTd = document.createElement('td');
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'btn btn-sm ' + (row.is_available ? 'btn-green' : 'btn-gray');
+    toggle.textContent = row.is_available ? 'Available' : 'Unavailable';
+    toggle.setAttribute('aria-pressed', String(row.is_available));
+    toggle.setAttribute('aria-label', row.name + ': ' + toggle.textContent + ', click to toggle');
+    toggle.addEventListener('click', () => toggleAdminColor(row,toggle));
+    availTd.append(toggle);
+    const editTd = document.createElement('td');
+    const edit = document.createElement('button');
+    edit.type = 'button'; edit.className = 'btn btn-blue btn-sm'; edit.textContent = 'Edit';
+    edit.setAttribute('aria-label','Edit ' + row.name);
+    edit.addEventListener('click', () => openColorEditor(row));
+    editTd.append(edit);
+    tr.append(imageTd,nameTd,availTd,editTd);
+    tbody.append(tr);
+  }
+  if (!rows.length) {
+    const tr = document.createElement('tr'), td = document.createElement('td');
+    td.colSpan = 4; td.textContent = 'No matching colors.'; tr.append(td); tbody.append(tr);
+  }
+}
+
+function colorEditEndpoint(row) {
+  return '/rest/v1/filament_colors?id=eq.' + encodeURIComponent(row.id) +
+    '&updated_at=eq.' + encodeURIComponent(row.updated_at);
+}
+
+async function toggleAdminColor(row, button) {
+  if (colorBusy) return;
+  colorBusy = true;
+  button.disabled = true;
+  try {
+    const updated = await sbFetch(colorEditEndpoint(row), {method:'PATCH',body:JSON.stringify({is_available:!row.is_available})});
+    if (!Array.isArray(updated) || updated.length !== 1) throw new Error('This color changed in another session. Refresh and try again.');
+    adminColors = adminColors.map(c => c.id === row.id ? updated[0] : c);
+    // Invalidate an editor opened with a stale revision.
+    if (colorEditRow?.id === row.id) closeColorEditor(true);
+    renderAdminColors();
+    setColorStatus(row.name + (updated[0].is_available ? ' is now available.' : ' is now unavailable.'));
+  } catch (e) {
+    setColorStatus('Could not update availability. Refresh and try again.');
+  } finally {
+    colorBusy = false; button.disabled = false;
+  }
+}
+
+function setColorPreview(url) {
+  if (colorPreviewUrl) URL.revokeObjectURL(colorPreviewUrl);
+  colorPreviewUrl = null;
+  const preview = document.getElementById('color-preview');
+  if (url) {preview.src = url; preview.hidden = false;} else {preview.removeAttribute('src'); preview.hidden = true;}
+}
+
+function openColorEditor(row = null) {
+  if (colorBusy) return;
+  colorEditRow = row;
+  const form = document.getElementById('color-editor');
+  form.reset();
+  document.getElementById('color-editor-title').textContent = row ? 'Edit ' + row.name : 'Add color';
+  document.getElementById('color-name').value = row?.name || '';
+  document.getElementById('color-available').checked = row ? row.is_available : true;
+  document.getElementById('color-photo').required = !row;
+  document.getElementById('color-editor-error').textContent = '';
+  setColorPreview(row?.image_url);
+  form.hidden = false;
+  form.scrollIntoView({behavior:'smooth',block:'nearest'});
+  document.getElementById('color-name').focus();
+}
+
+function closeColorEditor(force = false) {
+  if (colorBusy && !force) return;
+  document.getElementById('color-editor').hidden = true;
+  document.getElementById('color-editor').reset();
+  setColorPreview(null);
+  colorEditRow = null;
+}
+
+function colorPhotoExtension(file) {
+  const ext = Object.assign(Object.create(null), {'image/jpeg':'jpg','image/png':'png','image/webp':'webp'})[file.type];
+  if (!ext || file.size > 5242880 || file.size === 0) throw new Error('Choose a JPEG, PNG or WebP photo up to 5 MB.');
+  return ext;
+}
+
+document.getElementById('color-photo').addEventListener('change', () => {
+  const file = document.getElementById('color-photo').files[0];
+  const error = document.getElementById('color-editor-error');
+  error.textContent = '';
+  try {
+    if (!file) {setColorPreview(colorEditRow?.image_url);return;}
+    colorPhotoExtension(file);
+    const url = URL.createObjectURL(file);
+    setColorPreview(url);
+    colorPreviewUrl = url;
+  } catch (e) {error.textContent = e.message;setColorPreview(colorEditRow?.image_url);}
+});
+
+async function uploadColorPhoto(file) {
+  const ext = colorPhotoExtension(file);
+  const path = crypto.randomUUID() + '.' + ext;
+  const response = await fetch(SUPABASE_URL + '/storage/v1/object/color-images/' + path, {
+    method:'POST',
+    headers:{apikey:SUPABASE_KEY, Authorization:'Bearer ' + adminToken, 'Content-Type':file.type},
+    body:file
+  });
+  if (!response.ok) throw new Error('Photo upload failed. Try again or sign in again.');
+  return SUPABASE_URL + '/storage/v1/object/public/color-images/' + path;
+}
+
+document.getElementById('color-editor').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (colorBusy) return;
+  const row = colorEditRow;
+  const name = document.getElementById('color-name').value.trim();
+  const file = document.getElementById('color-photo').files[0];
+  const isAvailable = document.getElementById('color-available').checked;
+  const error = document.getElementById('color-editor-error');
+  error.textContent = '';
+  if (!name || name.length > 100 || /[\x00-\x1f\x7f]/.test(name)) {error.textContent='Enter a valid color name.';return;}
+  if (adminColors.some(c => c.id !== row?.id && c.name.toLowerCase() === name.toLowerCase())) {
+    error.textContent='A color with this name already exists. Edit it instead.';return;
+  }
+  if (!row && !file) {error.textContent='Choose a swatch photo.';return;}
+  colorBusy = true;
+  const button = document.getElementById('color-save');
+  button.disabled = true;
+  try {
+    const imageUrl = file ? await uploadColorPhoto(file) : row.image_url;
+    const body = {name, image_url:imageUrl, is_available:isAvailable};
+    const updated = await sbFetch(row ? colorEditEndpoint(row) : '/rest/v1/filament_colors', {
+      method:row ? 'PATCH':'POST',body:JSON.stringify(body)
+    });
+    if (!Array.isArray(updated) || updated.length !== 1) throw new Error('Color was changed in another session. Refresh and try again.');
+    closeColorEditor(true);
+    adminColors = [...adminColors.filter(c => c.id !== updated[0].id),updated[0]].sort((a,b)=>a.name.localeCompare(b.name));
+    renderAdminColors();
+    setColorStatus(name + ' saved. The public catalog will use this change immediately.');
+  } catch (e) {
+    error.textContent = e.message.includes('duplicate key') ? 'A color with this name already exists.' : e.message;
+  } finally {colorBusy=false;button.disabled=false;}
+});
 
 // ============================================================
 // PROMO CODES
